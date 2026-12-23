@@ -1,0 +1,99 @@
+name: Visualtests fork preview
+description: Upload screenshots for an advisory visual comparison on a fork pull request.
+author: visualtests
+branding:
+  icon: eye
+  color: purple
+
+inputs:
+  suite:
+    description: >-
+      The name of this set of screenshots, such as `pages` or `components`. Each suite has its own
+      baseline and its own check on pull requests.
+    required: true
+  path:
+    description: The folder of screenshots to upload, relative to `working-directory`.
+    required: false
+    default: test-results
+  share-rerun:
+    description: Include the Playwright file, line, config, project and test title in review diagnostics.
+    default: "false"
+  require-sidecars:
+    description: Only upload images identified by visualtests metadata. Use for archived Playwright output.
+    default: "false"
+  timeout:
+    description: How many minutes to wait for the comparison before moving on (the build carries on).
+    required: false
+    default: "10"
+  working-directory:
+    description: The folder to run in, for a project that isn't at the repository root.
+    required: false
+    default: "."
+  api-url:
+    description: The visualtests API. Leave the default unless you were given another.
+    required: false
+    default: ""
+
+outputs:
+  build-url:
+    value: ${{ steps.submit.outputs.build-url }}
+    description: The preview comparison page.
+  build-id:
+    value: ${{ steps.submit.outputs.build-id }}
+    description: The build's id.
+  build-number:
+    value: ${{ steps.submit.outputs.build-number }}
+    description: The build's number in this repository.
+  status:
+    value: ${{ steps.submit.outputs.status }}
+    description: >-
+      The build's status: passed, changes_requested, accepted, rejected, failed, expired,
+      superseded, pending (waiting for other shards) or one still being compared; `error` when
+      nothing was uploaded.
+  changed:
+    value: ${{ steps.submit.outputs.changed }}
+    description: How many screenshots changed.
+  added:
+    value: ${{ steps.submit.outputs.added }}
+    description: How many screenshots are new.
+  removed:
+    value: ${{ steps.submit.outputs.removed }}
+    description: How many screenshots are gone.
+  unchanged:
+    value: ${{ steps.submit.outputs.unchanged }}
+    description: How many screenshots are unchanged.
+
+runs:
+  using: composite
+  steps:
+    - name: Prepare fork proof
+      id: proof
+      if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork && github.actor != 'dependabot[bot]'
+      shell: bash
+      run: node "$GITHUB_ACTION_PATH/../dist/fork.mjs" prepare
+      env:
+        INPUT_SUITE: ${{ inputs.suite }}
+    - name: Register fork proof
+      id: artifact
+      if: steps.proof.outputs.name != ''
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: ${{ steps.proof.outputs.name }}
+        path: ${{ steps.proof.outputs.marker }}
+        retention-days: 1
+        if-no-files-found: error
+    - name: Upload fork preview
+      id: submit
+      if: steps.artifact.outputs.artifact-id != ''
+      shell: bash
+      run: node "$GITHUB_ACTION_PATH/../dist/fork.mjs" submit
+      env:
+        FORK_PROOF_FILE: ${{ steps.proof.outputs.secret }}
+        FORK_PROOF_ARTIFACT: ${{ steps.artifact.outputs.artifact-id }}
+        INPUT_SUITE: ${{ inputs.suite }}
+        INPUT_PATH: ${{ inputs.path }}
+        INPUT_SHARE-RERUN: ${{ inputs.share-rerun }}
+        INPUT_REQUIRE-SIDECARS: ${{ inputs.require-sidecars }}
+        INPUT_TIMEOUT: ${{ inputs.timeout }}
+        INPUT_WORKING-DIRECTORY: ${{ inputs.working-directory }}
+        INPUT_API-URL: ${{ inputs.api-url }}
