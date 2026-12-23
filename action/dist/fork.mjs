@@ -10410,7 +10410,8 @@ async function waitForForkMarker(repository, id, deps) {
 		250,
 		500,
 		1e3,
-		2e3
+		2e3,
+		0
 	]) {
 		const response = await deps.fetch(url, {
 			headers: { accept: "application/vnd.github+json" },
@@ -10419,6 +10420,7 @@ async function waitForForkMarker(repository, id, deps) {
 		}).catch(() => null);
 		await response?.body?.cancel();
 		if (response?.status !== 404) return;
+		if (delay === 0) throw new Error("GitHub has not published the proof marker yet. Rerun the job to try again.");
 		await deps.sleep(delay);
 	}
 }
@@ -10721,7 +10723,7 @@ function actionDeps() {
 		env: process.env,
 		fetch,
 		sleep: (ms) => setTimeout$1(ms),
-		sdk: sdkHeaders("@visualtests/action", "0.0.0-build.d7b5b909e541beb2033e879f427cf1c3d2870d9b", ` (node ${process.versions.node}; ${process.platform})`),
+		sdk: sdkHeaders("@visualtests/action", "0.0.0-build.95bfc772fc6551f42472dec8bbad18d79386d363", ` (node ${process.versions.node}; ${process.platform})`),
 		run: async (command, args) => (await exec(command, [...args])).stdout.trim(),
 		readText: (path) => readFile(path, "utf8"),
 		log: (line) => console.log(line),
