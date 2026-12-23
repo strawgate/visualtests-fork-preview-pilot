@@ -1,6 +1,6 @@
 import { appendFile, mkdtemp, open as open$1, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { basename, dirname, join, relative, sep } from "node:path";
+import { basename, join, relative, sep } from "node:path";
 import { createReadStream } from "node:fs";
 import { arrayBuffer } from "node:stream/consumers";
 import { execFile } from "node:child_process";
@@ -10729,10 +10729,7 @@ else process.exitCode = await runAction(deps, void 0, async () => {
 			artifact: Number(env.FORK_PROOF_ARTIFACT)
 		};
 	} finally {
-		await rm(dirname(path), {
-			recursive: true,
-			force: true
-		});
+		await rm(path, { force: true });
 	}
 });
 export {};
