@@ -15,6 +15,7 @@ const get = async (path) => {
   let resp = await fetch(`https://api.github.com/repos/${repository}/${path}`, {
     headers: { 'accept': 'application/vnd.github+json' },
   });
+  if (resp.status === 404 && path.startsWith('actions/artifacts/')) return null;
   assert.equal(resp.status, 200, path);
   return resp.json();
 };
@@ -35,6 +36,10 @@ const server = createServer(async (req, res) => {
         get(`actions/runs/${body.run}`),
         get(`pulls/${body.pr}`),
       ]);
+      if (!marker) {
+        console.log('GitHub REST has not exposed the proof marker yet');
+        return reply({ error: { code: 'fork_proof_pending', message: 'Try again' } }, 503);
+      }
       console.log(JSON.stringify({
         run: run.id, attempt: run.run_attempt, event: run.event, status: run.status,
         associations: run.pull_requests?.length, artifact: marker.id, bytes: marker.size_in_bytes,

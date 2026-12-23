@@ -1,6 +1,7 @@
 import { appendFile, mkdtemp, open as open$1, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join, relative, sep } from "node:path";
+import { setTimeout as setTimeout$1 } from "node:timers/promises";
 import { createReadStream } from "node:fs";
 import { arrayBuffer } from "node:stream/consumers";
 import { execFile } from "node:child_process";
@@ -8433,6 +8434,7 @@ const endpoints = {
 		status: [200],
 		errors: [
 			"fork_previews_off",
+			"fork_proof_pending",
 			"forbidden",
 			"github_unavailable",
 			"request_rate_limited"
@@ -9255,7 +9257,7 @@ async function fromFork(env, readText) {
 }
 // ../../packages/client/package.json
 var name = "@visualtests/client";
-var version = "0.1.1";
+var version = "0.2.0";
 // ../../packages/client/src/deadline.ts
 /** Bound the caller even when a custom fetch, credential source or sleep ignores cancellation.
 * Check the clock as well as the timer: a buffered response can resume before the timer runs. */
@@ -10413,13 +10415,16 @@ async function authorizeForkPreview(inputs, deps, proof) {
 		sleep: deps.sleep,
 		sdk: deps.sdk
 	});
-	try {
+	let retryAfter = 1e3;
+	while (true) try {
 		const { token } = await client.call("builds.forkPreview.authorize", { body });
 		deps.log(`::add-mask::${token}`);
 		return { token };
 	} catch (error) {
 		if (error instanceof ApiError && error.code === "fork_previews_off") return { skip: "Visualtests skipped the upload because fork PR previews are off for this repository." };
-		throw error;
+		if (!(error instanceof ApiError) || error.code !== "fork_proof_pending" || retryAfter > 4e3) throw error;
+		await (deps.sleep ?? setTimeout$1)(retryAfter);
+		retryAfter *= 2;
 	}
 }
 // src/inputs.ts
@@ -10617,14 +10622,16 @@ permissions:
   id-token: write
 
 Setting \`permissions:\` replaces the defaults, so keep \`contents: read\` for actions/checkout.`;
+const FORK = `This job is running on a fork pull request without upload credentials. Use the visualtests-dev/action/fork-preview action and enable fork PR uploads in the upstream repository's Visualtests settings.`;
 const DEPENDABOT = `This run was started by Dependabot, whose runs GitHub treats like a fork's pull request: no OIDC token and no secrets, so it can't upload to visualtests. To skip the upload for Dependabot only, use this as the step's condition:
 
 if: \${{ !cancelled() && github.actor != 'dependabot[bot]' }}`;
 /** Why this job can't upload, or null when it can (an OIDC token is on offer, or a token is set). */
-function preflight(env) {
+async function preflight(env, readText) {
 	if (env.VISUALTESTS_TOKEN) return null;
 	if (env.ACTIONS_ID_TOKEN_REQUEST_URL && env.ACTIONS_ID_TOKEN_REQUEST_TOKEN) return null;
 	if (env.GITHUB_ACTOR === "dependabot[bot]") return DEPENDABOT;
+	if (await fromFork(env, readText)) return FORK;
 	return NO_OIDC;
 }
 // src/run.ts
@@ -10658,7 +10665,7 @@ async function runAction(deps, capture, proof) {
 		deps.log(fork.skip);
 		return 0;
 	}
-	const blocked = fork ? null : preflight(env);
+	const blocked = fork ? null : await preflight(env, deps.readText);
 	if (blocked) return fail(blocked);
 	try {
 		deps.chdir(inputs.workingDirectory);
@@ -10693,7 +10700,7 @@ function actionDeps() {
 	return {
 		env: process.env,
 		fetch,
-		sdk: sdkHeaders("@visualtests/action", "0.0.0-build.cf2686781c19907dba8798d07dd0e8b371e43be4", ` (node ${process.versions.node}; ${process.platform})`),
+		sdk: sdkHeaders("@visualtests/action", "0.0.0-build.c23d4363fce3f124b9cc49841c03b0fa291237a0", ` (node ${process.versions.node}; ${process.platform})`),
 		run: async (command, args) => (await exec(command, [...args])).stdout.trim(),
 		readText: (path) => readFile(path, "utf8"),
 		log: (line) => console.log(line),
