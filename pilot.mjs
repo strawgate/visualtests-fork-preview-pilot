@@ -49,6 +49,10 @@ const server = createServer(async (req, res) => {
       assert.equal(pull.head.sha, body.head);
       assert.equal(pull.head.repo.id, run.head_repository.id);
       assert.notEqual(run.repository.id, run.head_repository.id);
+      const query = new URLSearchParams({ state: 'open', head: pull.head.label, per_page: '2' });
+      const candidates = await get(`pulls?${query}`);
+      assert.equal(candidates.length, 1);
+      assert.equal(candidates[0].number, body.pr);
       assert.equal(marker.workflow_run.id, body.run);
       assert.equal(marker.workflow_run.repository_id, run.repository.id);
       assert.equal(marker.workflow_run.head_repository_id, run.head_repository.id);
@@ -83,12 +87,12 @@ const server = createServer(async (req, res) => {
       screenshot = msg.screenshots[0].sha256;
       return reply({ missing: [screenshot] });
     }
-    if (req.method === 'POST' && req.url === '/v1/builds/b_1/packs') {
+    if (req.method === 'PUT' && req.url === '/v1/builds/b_1/packs') {
       const pack = await bytes(req);
       assert.ok(pack.includes(Buffer.from([137,80,78,71,13,10,26,10])), 'pack lacks PNG bytes');
       received = true;
       console.log(`Received screenshot bytes directly in a ${pack.length}-byte pack`);
-      return reply({ stored: 1, reused: 0 }, 201);
+      return reply({ stored: true, images: 1 }, 201);
     }
     const comparison = { ...view, status: 'changes_requested', counts: { ...view.counts, changed: 1 } };
     if (req.method === 'POST' && req.url === '/v1/builds/b_1/shards/0/finalize') {
