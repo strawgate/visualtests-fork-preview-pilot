@@ -3,7 +3,7 @@ import { createServer } from 'node:http';
 import assert from 'node:assert/strict';
 
 const repository = 'strawgate/visualtests-fork-preview-pilot';
-const token = randomBytes(32).toString('hex');
+const token = 'vtfork_' + randomBytes(32).toString('hex');
 let body, screenshot, received = false, exchanges = 0;
 const bytes = async (req) => {
   const chunks = [];
@@ -55,6 +55,7 @@ const server = createServer(async (req, res) => {
       assert.equal(run.status, 'in_progress');
       assert.equal(run.run_attempt, body.attempt);
       assert.equal(pull.state, 'open');
+      for (const repo of [run.repository, run.head_repository, pull.base.repo, pull.head.repo]) assert.equal(repo.private, false);
       assert.equal(pull.head.sha, body.head);
       assert.equal(pull.head.repo.id, run.head_repository.id);
       assert.notEqual(run.repository.id, run.head_repository.id);
