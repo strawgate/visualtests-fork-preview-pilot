@@ -10403,12 +10403,32 @@ async function prepareForkProof(inputs, deps) {
 		name: `visualtests-proof-${context.attempt}-${context.pr}-${context.suite}-${digest}`
 	};
 }
+/** GitHub can finish the upload before its public REST API sees the marker. */
+async function waitForForkMarker(repository, id, deps) {
+	const url = `https://api.github.com/repos/${repository}/actions/artifacts/${id}`;
+	for (const delay of [
+		250,
+		500,
+		1e3,
+		2e3
+	]) {
+		const response = await deps.fetch(url, {
+			headers: { accept: "application/vnd.github+json" },
+			signal: AbortSignal.timeout(2e3),
+			redirect: "error"
+		}).catch(() => null);
+		await response?.body?.cancel();
+		if (response?.status !== 404) return;
+		await deps.sleep(delay);
+	}
+}
 async function authorizeForkPreview(inputs, deps, proof) {
 	deps.log(`::add-mask::${proof.proof}`);
 	const body = ForkPreviewRequestSchema.parse({
 		...await forkContext(inputs, deps),
 		...proof
 	});
+	await waitForForkMarker(body.repository, body.artifact, deps);
 	const client = new ApiClient({
 		baseUrl: inputs.apiUrl,
 		fetch: deps.fetch,
@@ -10701,7 +10721,7 @@ function actionDeps() {
 		env: process.env,
 		fetch,
 		sleep: (ms) => setTimeout$1(ms),
-		sdk: sdkHeaders("@visualtests/action", "0.0.0-build.c23d4363fce3f124b9cc49841c03b0fa291237a0", ` (node ${process.versions.node}; ${process.platform})`),
+		sdk: sdkHeaders("@visualtests/action", "0.0.0-build.d7b5b909e541beb2033e879f427cf1c3d2870d9b", ` (node ${process.versions.node}; ${process.platform})`),
 		run: async (command, args) => (await exec(command, [...args])).stdout.trim(),
 		readText: (path) => readFile(path, "utf8"),
 		log: (line) => console.log(line),
