@@ -1,10 +1,10 @@
 import { appendFile, mkdtemp, open as open$1, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join, relative, sep } from "node:path";
-import { setTimeout as setTimeout$1 } from "node:timers/promises";
 import { createReadStream } from "node:fs";
 import { arrayBuffer } from "node:stream/consumers";
 import { execFile } from "node:child_process";
+import { setTimeout as setTimeout$1 } from "node:timers/promises";
 import { promisify } from "node:util";
 // ../../node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/util.js
 function getEnumValues(entries) {
@@ -10423,7 +10423,7 @@ async function authorizeForkPreview(inputs, deps, proof) {
 	} catch (error) {
 		if (error instanceof ApiError && error.code === "fork_previews_off") return { skip: "Visualtests skipped the upload because fork PR previews are off for this repository." };
 		if (!(error instanceof ApiError) || error.code !== "fork_proof_pending" || retryAfter > 4e3) throw error;
-		await (deps.sleep ?? setTimeout$1)(retryAfter);
+		await deps.sleep(retryAfter);
 		retryAfter *= 2;
 	}
 }
@@ -10700,6 +10700,7 @@ function actionDeps() {
 	return {
 		env: process.env,
 		fetch,
+		sleep: (ms) => setTimeout$1(ms),
 		sdk: sdkHeaders("@visualtests/action", "0.0.0-build.c23d4363fce3f124b9cc49841c03b0fa291237a0", ` (node ${process.versions.node}; ${process.platform})`),
 		run: async (command, args) => (await exec(command, [...args])).stdout.trim(),
 		readText: (path) => readFile(path, "utf8"),
