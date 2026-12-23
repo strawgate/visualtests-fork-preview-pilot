@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 
 const repository = 'strawgate/visualtests-fork-preview-pilot';
 const token = randomBytes(32).toString('hex');
-let body, screenshot, received = false;
+let body, screenshot, received = false, exchanges = 0;
 const bytes = async (req) => {
   const chunks = [];
   for await (const chunk of req) chunks.push(chunk);
@@ -13,7 +13,10 @@ const bytes = async (req) => {
 const json = async (req) => JSON.parse(await bytes(req));
 const get = async (path) => {
   let resp = await fetch(`https://api.github.com/repos/${repository}/${path}`, {
-    headers: { 'accept': 'application/vnd.github+json' },
+    headers: {
+      'accept': 'application/vnd.github+json',
+      'authorization': `Bearer ${process.env.PILOT_API_TOKEN}`,
+    },
   });
   if (resp.status === 404 && path.startsWith('actions/artifacts/')) return null;
   assert.equal(resp.status, 200, path);
@@ -26,6 +29,7 @@ const server = createServer(async (req, res) => {
     if (req.url === '/verified') return reply({ verified: received }, received ? 200 : 409);
     if (req.url === '/v1/builds/fork-previews') {
       assert.equal(req.headers.authorization, undefined);
+      exchanges += 1;
       body = await json(req);
       assert.equal(body.repository, repository);
       assert.match(body.proof, /^[0-9a-f]{64}$/);
@@ -96,7 +100,7 @@ const server = createServer(async (req, res) => {
       const pack = await bytes(req);
       assert.ok(pack.includes(Buffer.from([137,80,78,71,13,10,26,10])), 'pack lacks PNG bytes');
       received = true;
-      console.log(`Received screenshot bytes directly in a ${pack.length}-byte pack`);
+      console.log(`Received screenshot bytes directly in a ${pack.length}-byte pack after ${exchanges} proof request(s)`);
       return reply({ stored: true, images: 1 }, 201);
     }
     const comparison = { ...view, status: 'changes_requested', counts: { ...view.counts, changed: 1 } };
