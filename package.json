@@ -1,0 +1,17 @@
+{
+  "name": "visualtests-fork-preview-pilot",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.34.2",
+  "engines": {
+    "node": ">=22.23.4"
+  },
+  "scripts": {
+    "build:ladle": "ladle build"
+  },
+  "devDependencies": {
+    "@ladle/react": "5.1.1",
+    "react": "18.3.1",
+    "react-dom": "18.3.1"
+  }
+}
