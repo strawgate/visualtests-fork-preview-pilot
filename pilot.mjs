@@ -3,8 +3,8 @@ import { createServer } from 'node:http';
 import assert from 'node:assert/strict';
 
 const repository = 'strawgate/visualtests-fork-preview-pilot';
-const token = randomBytes(32).toString('hex');
-let body, screenshot, received = false;
+const token = 'vtfork_' + randomBytes(32).toString('hex');
+let body, screenshot, received = false, exchanges = 0;
 const bytes = async (req) => {
   const chunks = [];
   for await (const chunk of req) chunks.push(chunk);
@@ -13,8 +13,12 @@ const bytes = async (req) => {
 const json = async (req) => JSON.parse(await bytes(req));
 const get = async (path) => {
   let resp = await fetch(`https://api.github.com/repos/${repository}/${path}`, {
-    headers: { 'accept': 'application/vnd.github+json' },
+    headers: {
+      'accept': 'application/vnd.github+json',
+      'authorization': `Bearer ${process.env.PILOT_API_TOKEN}`,
+    },
   });
+  if (resp.status === 404 && path.startsWith('actions/artifacts/')) return null;
   assert.equal(resp.status, 200, path);
   return resp.json();
 };
@@ -25,6 +29,7 @@ const server = createServer(async (req, res) => {
     if (req.url === '/verified') return reply({ verified: received }, received ? 200 : 409);
     if (req.url === '/v1/builds/fork-previews') {
       assert.equal(req.headers.authorization, undefined);
+      exchanges += 1;
       body = await json(req);
       assert.equal(body.repository, repository);
       assert.match(body.proof, /^[0-9a-f]{64}$/);
@@ -35,6 +40,10 @@ const server = createServer(async (req, res) => {
         get(`actions/runs/${body.run}`),
         get(`pulls/${body.pr}`),
       ]);
+      if (!marker) {
+        console.log('GitHub REST has not exposed the proof marker yet');
+        return reply({ error: { code: 'fork_proof_pending', message: 'Try again' } }, 503);
+      }
       console.log(JSON.stringify({
         run: run.id, attempt: run.run_attempt, event: run.event, status: run.status,
         associations: run.pull_requests?.length, artifact: marker.id, bytes: marker.size_in_bytes,
@@ -46,9 +55,14 @@ const server = createServer(async (req, res) => {
       assert.equal(run.status, 'in_progress');
       assert.equal(run.run_attempt, body.attempt);
       assert.equal(pull.state, 'open');
+      for (const repo of [run.repository, run.head_repository, pull.base.repo, pull.head.repo]) assert.equal(repo.private, false);
       assert.equal(pull.head.sha, body.head);
       assert.equal(pull.head.repo.id, run.head_repository.id);
       assert.notEqual(run.repository.id, run.head_repository.id);
+      const query = new URLSearchParams({ state: 'open', head: pull.head.label, per_page: '2' });
+      const candidates = await get(`pulls?${query}`);
+      assert.equal(candidates.length, 1);
+      assert.equal(candidates[0].number, body.pr);
       assert.equal(marker.workflow_run.id, body.run);
       assert.equal(marker.workflow_run.repository_id, run.repository.id);
       assert.equal(marker.workflow_run.head_repository_id, run.head_repository.id);
@@ -83,12 +97,12 @@ const server = createServer(async (req, res) => {
       screenshot = msg.screenshots[0].sha256;
       return reply({ missing: [screenshot] });
     }
-    if (req.method === 'POST' && req.url === '/v1/builds/b_1/packs') {
+    if (req.method === 'PUT' && req.url === '/v1/builds/b_1/packs') {
       const pack = await bytes(req);
       assert.ok(pack.includes(Buffer.from([137,80,78,71,13,10,26,10])), 'pack lacks PNG bytes');
       received = true;
-      console.log(`Received screenshot bytes directly in a ${pack.length}-byte pack`);
-      return reply({ stored: 1, reused: 0 }, 201);
+      console.log(`Received screenshot bytes directly in a ${pack.length}-byte pack after ${exchanges} proof request(s)`);
+      return reply({ stored: true, images: 1 }, 201);
     }
     const comparison = { ...view, status: 'changes_requested', counts: { ...view.counts, changed: 1 } };
     if (req.method === 'POST' && req.url === '/v1/builds/b_1/shards/0/finalize') {
