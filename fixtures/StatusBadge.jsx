@@ -1,6 +1,6 @@
 import React from "react";
 
-export const readyColor = "#83b5f4";
+export const readyColor = "#f3a6b5";
 export const waitingColor = "#f4e1ae";
 
 export function StatusBadge({ children, color }) {
